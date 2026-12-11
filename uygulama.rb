@@ -48,6 +48,14 @@ module Bildirim
     end
 
     def benchmark_calistir(istemci)
+      toplam_olay = @kosular.sum { |kosu| kosu.olaylar.size }
+      @cikti.puts renklendir(
+        "Benchmark çalışıyor (#{@kosular.size} koşu, #{toplam_olay} olay | " \
+        "Sağlayıcı: #{istemci.saglayici} | Model: #{istemci.model})...",
+        :dim
+      )
+      ciktiyi_bosalt
+
       rapor, toplam_blok_ms = Karne.olc do
         TrizMotoru.tum_kosulari_olcumle(
           kosular: @kosular,
@@ -55,10 +63,20 @@ module Bildirim
           soru: @secenek_verisi.fetch(:soru),
           secenekler: @secenek_verisi.fetch(:secenekler),
           fail_closed_esigi: @secenek_verisi.fetch(:fail_closed_esigi)
-        )
+        ) do |kosu:, olay:, islenen_olay:, karar:, **|
+          benchmark_ilerleme_yazdir(
+            kosu: kosu,
+            olay: olay,
+            islenen_olay: islenen_olay,
+            toplam_olay: toplam_olay,
+            karar: karar
+          )
+        end
       end
 
+      @cikti.puts ""
       @cikti.puts benchmark_tablosu(rapor, toplam_blok_ms: toplam_blok_ms, istemci: istemci)
+      ciktiyi_bosalt
       0
     end
 
@@ -293,6 +311,27 @@ module Bildirim
       )
 
       satirlar.join("\n")
+    end
+
+    def benchmark_ilerleme_yazdir(kosu:, olay:, islenen_olay:, toplam_olay:, karar:)
+      genislik = toplam_olay.to_s.length
+      durum = karar.fail_closed ? " [FAIL-CLOSED]" : ""
+      satir = format(
+        "  [%#{genislik}d/%d] . %s — %s → %s%s (%.1f ms)",
+        islenen_olay,
+        toplam_olay,
+        kosu.ad,
+        olay.baslik,
+        karar.secim,
+        durum,
+        karar.sure_ms
+      )
+      @cikti.puts renklendir(satir, karar.fail_closed ? :yellow : :dim)
+      ciktiyi_bosalt
+    end
+
+    def ciktiyi_bosalt
+      @cikti.flush if @cikti.respond_to?(:flush)
     end
 
     def renklendir(metin, *kodlar)

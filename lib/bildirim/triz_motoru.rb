@@ -31,7 +31,7 @@ module Bildirim
       bastirilan_sayisi = 0
       fail_closed_sayisi = 0
 
-      olaylar.each do |olay|
+      olaylar.each.with_index(1) do |olay, olay_sira|
         # --- Öncesi: Naif Anlık Push (TRIZ yok) ---
         oncesi_acma_toplam += [olay.acma_olasiligi_anlik * (1.0 - (olay.yorgunluk_skoru * 0.25)), 0.02].max
         sessiz_ceza = olay.sessiz_saat ? 0.12 : 0.0
@@ -48,6 +48,7 @@ module Bildirim
           fail_closed_esigi: fail_closed_esigi
         )
         karar_sureleri << karar.sure_ms.to_f
+        yield(olay: olay, karar: karar, olay_sira: olay_sira, kosu_olay_sayisi: olaylar.size) if block_given?
 
         if karar.fail_closed
           fail_closed_sayisi += 1
@@ -117,14 +118,32 @@ module Bildirim
     end
 
     def tum_kosulari_olcumle(kosular:, karar_verici:, soru:, secenekler:, fail_closed_esigi: 0.45)
-      sonuclar = kosular.map do |kosu|
+      toplam_olay = kosular.sum { |kosu| kosu.olaylar.size }
+      islenen_olay = 0
+
+      sonuclar = kosular.map.with_index(1) do |kosu, kosu_sira|
         kosuyu_olcumle(
           kosu: kosu,
           karar_verici: karar_verici,
           soru: soru,
           secenekler: secenekler,
           fail_closed_esigi: fail_closed_esigi
-        )
+        ) do |olay:, karar:, olay_sira:, kosu_olay_sayisi:|
+          islenen_olay += 1
+          next unless block_given?
+
+          yield(
+            kosu: kosu,
+            kosu_sira: kosu_sira,
+            toplam_kosu: kosular.size,
+            olay: olay,
+            olay_sira: olay_sira,
+            kosu_olay_sayisi: kosu_olay_sayisi,
+            islenen_olay: islenen_olay,
+            toplam_olay: toplam_olay,
+            karar: karar
+          )
+        end
       end.freeze
 
       adet = sonuclar.size

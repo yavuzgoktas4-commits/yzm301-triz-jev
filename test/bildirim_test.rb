@@ -158,6 +158,86 @@ class BildirimTest < Minitest::Test
     assert_kind_of Net::ReadTimeout, hata.cause
   end
 
+  def test_bozuk_anahtar_once_retry_yapar_duzelirse_basarili_doner
+    ENV["DECISION_API_KEY"] = "test-key"
+    cagri_sayisi = 0
+
+    stub_http = lambda do |uri:, basliklar:, govde:|
+      _ = [uri, basliklar, govde]
+      cagri_sayisi += 1
+      olasiliklar = if cagri_sayisi == 1
+                      {
+                        "simdi_gonder" => 0.05,
+                        "gunluk_ozete_ekle" => 0.10,
+                        "gondarme" => 0.80,
+                        "hicbiri" => 0.05
+                      }
+                    else
+                      {
+                        "simdi_gonder" => 0.05,
+                        "gunluk_ozete_ekle" => 0.10,
+                        "gonderme" => 0.80,
+                        "hicbiri" => 0.05
+                      }
+                    end
+      { "choices" => [{ "message" => { "content" => JSON.generate("probabilities" => olasiliklar) } }] }
+    end
+
+    istemci = Bildirim::JevIstemcisi.new(http_istekci: stub_http)
+    karar = istemci.karar_ver(olay: @kosular.fetch(2).olaylar.fetch(1), soru: @soru, secenekler: @secenekler)
+
+    assert_equal 2, cagri_sayisi
+    assert_equal "gonderme", karar.secim
+    assert_equal false, karar.fail_closed
+    assert_nil karar.neden
+  end
+
+  def test_bozuk_anahtar_retry_sonrasi_fail_closed_hicbiri_doner_ve_ayristir_hata_verir
+    ENV["DECISION_API_KEY"] = "test-key"
+    cagri_sayisi = 0
+
+    bozuk_yanit = {
+      "choices" => [
+        {
+          "message" => {
+            "content" => JSON.generate(
+              "probabilities" => {
+                "simdi_gonder" => 0.05,
+                "gunluk_ozete_ekle" => 0.10,
+                "gondarme" => 0.80,
+                "hicbiri" => 0.05
+              }
+            )
+          }
+        }
+      ]
+    }
+
+    stub_http = lambda do |uri:, basliklar:, govde:|
+      _ = [uri, basliklar, govde]
+      cagri_sayisi += 1
+      bozuk_yanit
+    end
+
+    istemci = Bildirim::JevIstemcisi.new(http_istekci: stub_http)
+
+    # Dogrudan ayristir cagrisi YanitHatasi firlatmaya devam eder.
+    hata = assert_raises(Bildirim::YanitHatasi) do
+      istemci.ayristir(bozuk_yanit, izinli_kodlar: @secenekler.map(&:kod))
+    end
+    assert_includes hata.message, "gondarme"
+
+    # karar_ver 1 kez retry yapar, yine bozuk gelirse benchmark'i cokertmeden fail-closed doner.
+    karar = istemci.karar_ver(olay: @kosular.fetch(2).olaylar.fetch(3), soru: @soru, secenekler: @secenekler)
+    assert_equal 2, cagri_sayisi
+    assert_equal "hicbiri", karar.secim
+    assert_equal true, karar.fail_closed
+    assert_in_delta 1.0, karar.olasiliklar.fetch("hicbiri"), 1e-6
+    assert_equal 2, karar.ilk_iki.size
+    assert_includes karar.neden, "gondarme"
+    assert_includes karar.neden, "2 deneme"
+  end
+
   def test_karne_ceza_kurallari_olc_tally_minmax_ve_format
     sonuc, sure_ms = Bildirim::Karne.olc { 21 * 2 }
     assert_equal 42, sonuc
@@ -264,11 +344,25 @@ class BildirimTest < Minitest::Test
     assert_includes metin, Bildirim::Karne::FAIL_CLOSED_UYARISI
     assert_includes metin, "Altshuller Başmimarı"
 
-    # Benchmark modu kontrolü
-    bench_cikti = StringIO.new
+    # Benchmark modu kontrolü (anlık ilerleme + flush + özet tablo)
+    flush_sayisi = 0
+    bench_cikti = Class.new(StringIO) do
+      define_method(:flush) do
+        flush_sayisi += 1
+        super()
+      end
+    end.new
+
     bench_uyg = Bildirim::Uygulama.new(girdi: StringIO.new, cikti: bench_cikti, karar_verici: model, renkli: false)
     assert_equal 0, bench_uyg.calistir(["--benchmark"])
-    assert_includes bench_cikti.string, "5 KOŞU ORTALAMASI"
-    assert_includes bench_cikti.string, "Net Değişim (TRIZ #19 + #23 + Jev)"
+    bench_metin = bench_cikti.string
+    assert_includes bench_metin, "Benchmark çalışıyor (5 koşu, 20 olay"
+    assert_includes bench_metin, "[ 1/20] ."
+    assert_includes bench_metin, "[20/20] ."
+    assert_includes bench_metin, "[FAIL-CLOSED]"
+    assert_includes bench_metin, "5 KOŞU ORTALAMASI"
+    assert_includes bench_metin, "Net Değişim (TRIZ #19 + #23 + Jev)"
+    assert_operator bench_metin.index("[20/20] ."), :<, bench_metin.index("5 KOŞU ORTALAMASI")
+    assert_operator flush_sayisi, :>=, 21
   end
 end

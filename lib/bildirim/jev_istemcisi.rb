@@ -31,6 +31,7 @@ module Bildirim
     VARSAYILAN_ACILIS_ZAMAN_ASIMI = 10
     VARSAYILAN_OKUMA_ZAMAN_ASIMI = 30
     VARSAYILAN_YENIDEN_DENEME = 2
+    VARSAYILAN_YANIT_YENIDEN_DENEME = 1
     VARSAYILAN_BEKLEME_SN = 0.25
 
     attr_reader :saglayici, :api_url, :model
@@ -60,6 +61,7 @@ module Bildirim
       acilis_zaman_asimi: VARSAYILAN_ACILIS_ZAMAN_ASIMI,
       okuma_zaman_asimi: VARSAYILAN_OKUMA_ZAMAN_ASIMI,
       azami_yeniden_deneme: VARSAYILAN_YENIDEN_DENEME,
+      azami_yanit_yeniden_deneme: VARSAYILAN_YANIT_YENIDEN_DENEME,
       yeniden_deneme_bekleme_sn: VARSAYILAN_BEKLEME_SN
     )
       @api_key = anahtar_coz(api_key)
@@ -72,24 +74,39 @@ module Bildirim
       @acilis_zaman_asimi = acilis_zaman_asimi
       @okuma_zaman_asimi = okuma_zaman_asimi
       @azami_yeniden_deneme = azami_yeniden_deneme
+      @azami_yanit_yeniden_deneme = azami_yanit_yeniden_deneme
       @yeniden_deneme_bekleme_sn = yeniden_deneme_bekleme_sn
     end
 
     def karar_ver(olay:, soru:, secenekler:, fail_closed_esigi: FAIL_CLOSED_ESIGI)
       kriter_haritasi = kriter_haritasi_olustur(secenekler)
+      izinli_kodlar = kriter_haritasi.keys
       govde = istek_govdesi_olustur(olay: olay, soru: soru, kriter_haritasi: kriter_haritasi)
       basliklar = istek_basliklari
 
-      baslangic_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
-      ham_yanit = @http_istekci.call(uri: @uri, basliklar: basliklar, govde: govde)
-      sure_ms = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - baslangic_ms).to_f
+      yanit_denemesi = 0
+      begin
+        yanit_denemesi += 1
+        baslangic_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)
+        ham_yanit = @http_istekci.call(uri: @uri, basliklar: basliklar, govde: govde)
+        sure_ms = gecen_ms(baslangic_ms)
 
-      ayristir(
-        ham_yanit,
-        izinli_kodlar: kriter_haritasi.keys,
-        sure_ms: sure_ms,
-        esik: fail_closed_esigi
-      )
+        ayristir(
+          ham_yanit,
+          izinli_kodlar: izinli_kodlar,
+          sure_ms: sure_ms,
+          esik: fail_closed_esigi
+        )
+      rescue YanitHatasi => e
+        retry if yanit_denemesi <= @azami_yanit_yeniden_deneme
+
+        fail_closed_karar_olustur(
+          izinli_kodlar: izinli_kodlar,
+          sure_ms: gecen_ms(baslangic_ms),
+          deneme_sayisi: yanit_denemesi,
+          hata: e
+        )
+      end
     end
 
     # Pattern matching (case/in) ile System 1 veya OpenRouter yanıtını ayrıştırır ve fail-closed uygular.
@@ -391,6 +408,26 @@ module Bildirim
       else
         [false, nil]
       end
+    end
+
+    def gecen_ms(baslangic_ms)
+      (Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond) - baslangic_ms).to_f
+    end
+
+    def fail_closed_karar_olustur(izinli_kodlar:, sure_ms:, deneme_sayisi:, hata:)
+      olasiliklar = izinli_kodlar.each_with_object({}) { |kod, birikim| birikim[kod] = 0.0 }
+      olasiliklar[HICBIRI_KODU] = 1.0
+      sirali = olasiliklar.sort_by { |kod, olasilik| [-olasilik, kod] }
+      ilk_iki = sirali.first(2).map(&:freeze).freeze
+
+      KararSonucu.new(
+        secim: HICBIRI_KODU,
+        olasiliklar: olasiliklar.freeze,
+        ilk_iki: ilk_iki,
+        sure_ms: sure_ms.to_f.round(1),
+        fail_closed: true,
+        neden: "Geçersiz model yanıtı (#{deneme_sayisi} deneme sonrası fail-closed): #{hata.message}"
+      )
     end
   end
 end
