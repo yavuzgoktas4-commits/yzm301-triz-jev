@@ -1,0 +1,245 @@
+kosular:
+  - kod: sabah_trafigi
+    ad: "Sabah Trafiği"
+    aciklama: "08:00-09:30 arası işe gidiş akışında kritik ve rutin bildirimlerin karışık gelmesi."
+    olaylar:
+      - id: sb-01
+        baslik: "Hesap Giriş Doğrulama Kodu"
+        mesaj: "Yeni cihazdan giriş denemesi tespit edildi. Onay kodunuz: 482910."
+        kategori: guvenlik
+        oncelik: kritik
+        saat: 8
+        sessiz_saat: false
+        yorgunluk_skoru: 0.15
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.90
+        rahatsizlik_anlik: 0.02
+      - id: sb-02
+        baslik: "Kargo Dağıtıma Çıktı"
+        mesaj: "Siparişiniz kuryeye teslim edildi, 20 dakika içinde adresinizde olacak."
+        kategori: islem
+        oncelik: kritik
+        saat: 9
+        sessiz_saat: false
+        yorgunluk_skoru: 0.20
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.84
+        rahatsizlik_anlik: 0.04
+      - id: sb-03
+        baslik: "Haftalık Teknoloji Bülteni"
+        mesaj: "Bu hafta en çok okunan 5 yazılım mimarisi yazısı hazır."
+        kategori: rutin
+        oncelik: dusuk
+        saat: 8
+        sessiz_saat: false
+        yorgunluk_skoru: 0.25
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.24
+        rahatsizlik_anlik: 0.22
+      - id: sb-04
+        baslik: "Kahve İndirimi Önerisi"
+        mesaj: "Yakınındaki iş ortaklarında %15 sabah indirimi seni bekliyor."
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 9
+        sessiz_saat: false
+        yorgunluk_skoru: 0.30
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.20
+        rahatsizlik_anlik: 0.26
+
+  - kod: kampanya_yogunlugu
+    ad: "Kampanya Yoğunluğu"
+    aciklama: "Büyük indirim gününde kısa aralıklarla biriken tanıtım ve işlem bildirimleri."
+    olaylar:
+      - id: km-01
+        baslik: "Ödeme Başarıyla Onaylandı"
+        mesaj: "1.450 TL tutarındaki sipariş ödemeniz alındı. Faturanız hazır."
+        kategori: islem
+        oncelik: kritik
+        saat: 13
+        sessiz_saat: false
+        yorgunluk_skoru: 0.35
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.86
+        rahatsizlik_anlik: 0.03
+      - id: km-02
+        baslik: "Flaş İndirim Başladı"
+        mesaj: "Elektronik kategorisinde 2 saatlik fırsatlar açıldı."
+        kategori: kampanya
+        oncelik: orta
+        saat: 13
+        sessiz_saat: false
+        yorgunluk_skoru: 0.45
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.22
+        rahatsizlik_anlik: 0.30
+      - id: km-03
+        baslik: "Sepetinde Ürün Kaldı"
+        mesaj: "Az önce baktığın kulaklık tükenmeden sepetini tamamla."
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 14
+        sessiz_saat: false
+        yorgunluk_skoru: 0.55
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.18
+        rahatsizlik_anlik: 0.34
+      - id: km-04
+        baslik: "Üçüncü Kupon Hatırlatması"
+        mesaj: "Aynı gün içinde gönderilen ek indirim hatırlatması."
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 15
+        sessiz_saat: false
+        yorgunluk_skoru: 0.78
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.10
+        rahatsizlik_anlik: 0.46
+
+  - kod: sessiz_saat_gecisi
+    ad: "Sessiz Saat Geçişi"
+    aciklama: "23:00-07:00 sessiz saat aralığında gelen acil ve rutin bildirim ayrımı."
+    olaylar:
+      - id: ss-01
+        baslik: "Şüpheli Kart İşlemi Uyarısı"
+        mesaj: "Gece 01:15'te yurt dışı harcama denemesi yapıldı. Siz değilseniz kilitleyin."
+        kategori: guvenlik
+        oncelik: kritik
+        saat: 1
+        sessiz_saat: true
+        yorgunluk_skoru: 0.20
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.92
+        rahatsizlik_anlik: 0.04
+      - id: ss-02
+        baslik: "Gece Kampanya Duyurusu"
+        mesaj: "Yarınki indirim kataloğuna şimdiden göz at."
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 23
+        sessiz_saat: true
+        yorgunluk_skoru: 0.40
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.08
+        rahatsizlik_anlik: 0.54
+      - id: ss-03
+        baslik: "Sosyal Etkileşim Bildirimi"
+        mesaj: "Bir kullanıcı 3 gün önceki yorumunu beğendi."
+        kategori: sosyal
+        oncelik: dusuk
+        saat: 2
+        sessiz_saat: true
+        yorgunluk_skoru: 0.50
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.06
+        rahatsizlik_anlik: 0.58
+      - id: ss-04
+        baslik: "Aylık Kullanım Özeti Hazır"
+        mesaj: "Geçen aya ait aktivite istatistiklerin sabah özeti için hazırlandı."
+        kategori: rutin
+        oncelik: orta
+        saat: 23
+        sessiz_saat: true
+        yorgunluk_skoru: 0.30
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.14
+        rahatsizlik_anlik: 0.42
+
+  - kod: yuksek_yorgunluk
+    ad: "Yüksek Yorgunluk"
+    aciklama: "Son 24 saatte çok bildirim almış ve silme eşiğine yaklaşmış kullanıcı akışı."
+    olaylar:
+      - id: yy-01
+        baslik: "İki Aşamalı Güvenlik Onayı"
+        mesaj: "Şifre değişikliği talebinizi onaylamak için dokunun."
+        kategori: guvenlik
+        oncelik: kritik
+        saat: 17
+        sessiz_saat: false
+        yorgunluk_skoru: 0.85
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.82
+        rahatsizlik_anlik: 0.05
+      - id: yy-02
+        baslik: "Yeni Arayüz İpucu"
+        mesaj: "Karanlık mod kısayolunu denedin mi?"
+        kategori: rutin
+        oncelik: dusuk
+        saat: 17
+        sessiz_saat: false
+        yorgunluk_skoru: 0.88
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.08
+        rahatsizlik_anlik: 0.52
+      - id: yy-03
+        baslik: "Özel Gün Kuponu"
+        mesaj: "Seçili ürünlerde ekstra puan fırsatı devam ediyor."
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 18
+        sessiz_saat: false
+        yorgunluk_skoru: 0.90
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.07
+        rahatsizlik_anlik: 0.56
+      - id: yy-04
+        baslik: "Hafta Sonu İçerik Derlemesi"
+        mesaj: "İlgi alanlarına göre seçilen makaleler günlük özette toplandı."
+        kategori: rutin
+        oncelik: orta
+        saat: 19
+        sessiz_saat: false
+        yorgunluk_skoru: 0.72
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.16
+        rahatsizlik_anlik: 0.36
+
+  - kod: karma_akis
+    ad: "Karma Akış (Fail-Closed Dahil)"
+    aciklama: "Normal bildirimlerle birlikte kapsam dışı / belirsiz olay içeren karma akış."
+    olaylar:
+      - id: ka-01
+        baslik: "Kurye Kapıda"
+        mesaj: "Siparişiniz bina girişinde, teslim almak için bekleniyor."
+        kategori: islem
+        oncelik: kritik
+        saat: 12
+        sessiz_saat: false
+        yorgunluk_skoru: 0.25
+        beklenen_karar: simdi_gonder
+        acma_olasiligi_anlik: 0.88
+        rahatsizlik_anlik: 0.03
+      - id: ka-02
+        baslik: "Haftalık Ürün Yenilikleri"
+        mesaj: "Yeni sürüm notları ve küçük iyileştirmeler yayınlandı."
+        kategori: rutin
+        oncelik: dusuk
+        saat: 14
+        sessiz_saat: false
+        yorgunluk_skoru: 0.35
+        beklenen_karar: gunluk_ozete_ekle
+        acma_olasiligi_anlik: 0.22
+        rahatsizlik_anlik: 0.24
+      - id: ka-03
+        baslik: "Gece Anket Daveti"
+        mesaj: "Uygulamamızı 5 saniyede puanlamak ister misin?"
+        kategori: kampanya
+        oncelik: dusuk
+        saat: 0
+        sessiz_saat: true
+        yorgunluk_skoru: 0.65
+        beklenen_karar: gonderme
+        acma_olasiligi_anlik: 0.05
+        rahatsizlik_anlik: 0.60
+      - id: ka-04
+        baslik: "Belirsiz Üçüncü Parti Webhook Olayı"
+        mesaj: "Kaynak sistemden eksik şemalı ve çelişkili öncelik etiketli ham sinyal geldi (kod: ERR_AMB_42)."
+        kategori: belirsiz
+        oncelik: belirsiz
+        saat: 16
+        sessiz_saat: false
+        yorgunluk_skoru: 0.50
+        beklenen_karar: hicbiri
+        acma_olasiligi_anlik: 0.12
+        rahatsizlik_anlik: 0.44

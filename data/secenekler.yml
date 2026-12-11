@@ -1,0 +1,19 @@
+soru: "Bu mobil bildirim olayı için hangi gönderim kararı uygulanmalı?"
+fail_closed_esigi: 0.45
+secenekler:
+  - kod: simdi_gonder
+    etiket: "Şimdi Gönder"
+    triz_ilkesi: "Zamanda/Koşulda Ayırma (Kritik Anlık Kanal)"
+    aciklama: "Güvenlik, ödeme, doğrulama veya teslimat gibi zaman-kritik bildirimleri anında ilet."
+  - kod: gunluk_ozete_ekle
+    etiket: "Günlük Özete Ekle"
+    triz_ilkesi: "TRIZ #19 Periyodik Eylem"
+    aciklama: "Rutin, bülten veya kampanya bildirimlerini anında bölmek yerine günlük özet kuyruğunda birleştir."
+  - kod: gonderme
+    etiket: "Gönderme (Bastır)"
+    triz_ilkesi: "TRIZ #23 Geri Besleme"
+    aciklama: "Sessiz saatlerde veya yüksek kullanıcı yorgunluğunda düşük öncelikli bildirimleri bastırarak silme riskini önle."
+  - kod: hicbiri
+    etiket: "Hiçbiri"
+    triz_ilkesi: "Fail-Closed (İnsana Devret)"
+    aciklama: "Olay belirsiz, çelişkili veya politika kapsamı dışındaysa karar uydurma; insan incelemesine devret."

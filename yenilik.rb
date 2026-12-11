@@ -1,4 +1,3 @@
-#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 require_relative "lib/triz/matrix"
@@ -209,10 +208,8 @@ module Triz
         return nil if raw.nil?
 
         cleaned = raw.strip
-        if cleaned.match?(/\A\d+\z/)
-          number = cleaned.to_i
-          return number if valid_range.cover?(number)
-        end
+        number = Integer(cleaned, 10, exception: false)
+        return number if !number.nil? && valid_range.cover?(number)
 
         @output.puts style(
           "Geçersiz seçim. Lütfen #{valid_range.begin} ile #{valid_range.end} arasında bir sayı gir.",

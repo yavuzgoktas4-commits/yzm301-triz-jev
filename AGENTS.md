@@ -1,45 +1,55 @@
-# AGENTS.md — Yazılım Mühendisliği için TRIZ Yenilik Algoritması
+# AGENTS.md — Vaka 11: Yavuz Göktaş — Mobil Bildirimler (TRIZ + Jev)
 
-Bu depo, Altshuller'in TRIZ Çelişki Matrisi'ni yazılım mühendisliği problemlerine uyarlayan Ruby 3.4 tabanlı bir CLI uygulamasıdır (`ruby yenilik.rb`).
+Bu depo, **Vaka 11: Mobil Bildirimler** akışını Altshuller'in TRIZ ilkeleri (**#19 Periyodik Eylem**, **#23 Geri Besleme**, **Zamanda/Koşulda Ayırma**) ve System 1 karar modeli (Jev / OpenRouter) ile yöneten Ruby 3.4 CLI uygulamasıdır (`ruby uygulama.rb`).
 
-## 1. Çalışma Zamanı ve Bağımlılık Kuralları
+## 1. Çalışma Zamanı ve Standart Kütüphane Kuralı
 
-- **Ruby Sürümü:** Ruby `3.4` hedeflenir (`.ruby-version`).
-- **Yalnızca Standart Kütüphane:** Sadece Ruby 3.4 standart kütüphanesi (`net/http`, `uri`, `json`, `minitest`, `time`) kullanılır.
-- **Harici Gem Yasaktır:** `Gemfile`, Bundler veya üçüncü parti gem bağımlılığı kesinlikle eklenmez.
+- **Ruby Sürümü:** Ruby `3.4` (`.ruby-version`).
+- **Yalnızca Standart Kütüphane:** Sadece Ruby 3.4 standart kütüphanesi (`net/http`, `uri`, `json`, `yaml`, `minitest`, `stringio`) kullanılır.
+- **Harici Gem Yasaktır:** `Gemfile`, Bundler veya harici gem kesinlikle eklenmez.
 
-## 2. Kodlama Standartları ve Yasaklar
+## 2. Kesin Ruby 3.4 & Cookbook Standartları
 
-- **Monkey Patch Yasaktır:** `Object`, `Hash`, `Array`, `String` veya standart kütüphane sınıflarını yeniden açıp değiştirmek kesinlikle yasaktır.
-- **`method_missing` Yasaktır:** Dinamik metot yakalama (`method_missing`, `respond_to_missing?`) kesinlikle kullanılmaz; tüm davranışlar açık ve statik olarak okunabilir metotlarla yazılır.
-- **Sessiz `nil` Hatalarına Karşı Koruma:**
-  - Hash okumalarında `[]` yerine **`fetch`** kullanılır (bilinmeyen anahtarlarda sessiz `nil` yerine açık hata veya açık varsayılan değer).
-  - İç içe Hash/Array erişimlerinde **`dig`** kullanılır.
-  - Bilinçli olarak `nil` olabilen nesnelerde metot çağrıları **`&.`** (safe navigation) ile yapılır.
-- **Hash Anahtarlarında `Symbol` / `String` Ayrımı:**
-  - Her Hash yapısının anahtar tipi (`Symbol` veya `String`) açık ve tutarlı olmalıdır; iki tip aynı seviyede karıştırılmaz.
-  - Dış sınır katmanlarından (`JSON.parse`, HTTP yanıtları, CLI girdisi) gelen `String` anahtarlar örtülü olarak `Symbol` varsayılmaz; açık anahtar erişimi veya açık normalizasyon yapılır.
-- **Değişmezlik (Immutability):** Tüm Ruby dosyalarında `# frozen_string_literal: true` kullanılır; sabit kataloglar ve matris tabloları dondurulur (`.freeze`).
-- **İdiomatik Koleksiyon İşlemleri:** Matris eşleştirme ve sıralama işlemleri `Enumerable` (`select`, `sort_by`, `max_by`, `map`, `find`) ile yazılır.
+- **Frozen String Literal:** Tüm `.rb` dosyalarının **ilk satırı** `# frozen_string_literal: true` olmalıdır.
+- **Kesin Yasaklar:**
+  - Monkey patch (çekirdek/stdlib sınıflarını açıp değiştirme) yasaktır.
+  - `method_missing` ve `respond_to_missing?` yasaktır.
+  - `OpenStruct` yasaktır (yerine **`Data.define`** kullanılır).
+  - `YAML.load` yasaktır (yerine **`YAML.safe_load_file(..., symbolize_names: true)`** kullanılır).
+  - Süre ölçümünde `Time.now` farkı yasaktır (yerine **`Process.clock_gettime(Process::CLOCK_MONOTONIC, :millisecond)`** kullanılır).
+  - Kullanıcı girdisinde `.to_i` yasaktır (yerine **`Integer(satir.strip, 10, exception: false)`** kullanılır).
+  - İlk eşleşmede `select.first` yasaktır (yerine **`detect`** kullanılır).
+  - `rand` veya sahte rastgele karar üretimi yasaktır.
+- **Sessiz `nil` Koruması ve Anahtar Disiplini:**
+  - Hash erişimlerinde `fetch`, iç içe yapılarda `dig`, bilinçli `nil` olabilen çağrılarda `&.` kullanılır.
+  - `Symbol` ve `String` anahtar ayrımı açık ve tutarlı tutulur.
+- **İdiomatik Ruby 3.4 Yapıları:**
+  - Değer nesneleri: `Data.define`
+  - JSON yanıt ayrıştırma ve fail-closed: `case/in` pattern matching
+  - Ağ hataları: `AgHatasi < JevHatasi` + `retry` + `cause`
+  - Karne ve ölçüm: `yield` ile `olc`, `case/when` + `Range`, `sort_by` + `with_index(1)`, `sum`, `tally`, `minmax_by`, `format` + `<<~`
 
-## 3. Güvenlik ve Gizli Bilgiler (0 Puan Riski)
+## 3. Güvenlik ve Gizli Bilgiler
 
-- **Gizli Bilgi Gömülmez:** API anahtarları, token'lar veya kimlik bilgileri kaynak koda, testlere, `.env` dosyasına veya git geçmişine kesinlikle yazılmaz.
-- **Yalnızca `ENV.fetch(...)`:** API anahtarları yalnızca `ENV.fetch("DECISION_API_KEY")` ile ortam değişkenlerinden okunur.
-- **Sahte / Rastgele Model Yasaktır:** Anahtar eksikse uygulama açık ve anlamlı bir hata fırlatır; asla `rand` veya sahte olasılık üretmez.
-- `.env` dosyası `.gitignore` içinde kalır ve asla commit edilmez.
+- API anahtarları hiçbir dosyaya, `.env` içine veya git geçmişine yazılmaz.
+- Anahtarlar yalnızca `ENV.fetch("DECISION_API_KEY")` veya `ENV.fetch("JEV_API_KEY")` ile okunur; eksikse `abort` ile açık hata verilir.
+- `.env`, `*.log`, `.DS_Store` dosyaları `.gitignore` içindedir.
 
 ## 4. Dokümantasyon Bağlantısı
 
-- `CLAUDE.md`, bu `AGENTS.md` dosyasına bağlıdır (symlink / Git mode `120000`). Kurallar yalnızca `AGENTS.md` üzerinden güncellenir.
+- `CLAUDE.md`, Git'te mode `120000` symlink olarak `AGENTS.md` dosyasına bağlıdır ve korunur. Kurallar yalnızca `AGENTS.md` üzerinden güncellenir.
 
 ## 5. Çalıştırma ve Test Komutları
 
-- **Uygulamayı Çalıştırma:**
+- **Canlı Etkileşimli Demo:**
   ```bash
-  ruby yenilik.rb
+  ruby uygulama.rb
   ```
-- **Tüm Testleri Çalıştırma (Ağ Bağlantısız Minitest):**
+- **5 Koşuluk Ölçüm (Benchmark) Modu:**
+  ```bash
+  ruby uygulama.rb --benchmark
+  ```
+- **Ağ Bağlantısız Minitest Paketi:**
   ```bash
   ruby -Ilib:test test/all_tests.rb
   ```

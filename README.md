@@ -1,170 +1,102 @@
-# Yazılım Mühendisliği için TRIZ Yenilik Algoritması (`ruby yenilik.rb`)
+# Vaka 11: Yavuz Göktaş — Mobil Bildirimler (TRIZ #19/#23 + Jev)
 
-Altshuller'in **TRIZ Çelişki Matrisi**'ni yazılım mühendisliği mimari problemlerine uyarlayan, **System 1 Karar Modelleri** (OpenRouter uyumlu kalibreli sınıflandırıcı veya TypeSafe Jev / MixRoute System 1 API) ile milisaniyeler içinde karar veren ve mühendislik sezgilerini oyunlaştırılmış bir karneyle ölçen **Ruby 3.4** CLI uygulamasıdır.
-
----
-
-## Proje Özeti
-
-Klasik üretken yapay zeka modelleri (System 2 LLM'ler) her adımda serbest metin ürettiği için ortalama **~7.500 ms** gecikme yaratır ve kapalı küme karar/yönlendirme işlerinde gereksiz maliyet oluşturur. Bu proje üç temel prensibi bir araya getirir:
-
-1. **Altshuller TRIZ Çelişki Matrisi (Yazılım Uyarlaması):**
-   - **5 İyileştirilecek Parametre + `other`:** `latency_speed`, `code_review_throughput`, `code_reuse_modularity`, `memory_resource_efficiency`, `system_reliability`, `other`.
-   - **5 Bozulan Çelişki Parametresi + `other`:** `technical_mastery_review_bottleneck`, `external_dependency_risk`, `memory_overhead_stale_cache`, `architectural_complexity`, `deployment_latency`, `other`.
-   - **5 TRIZ Çözüm İlkesi + `other`:** `caching_memoization`, `staged_ai_human_gates`, `adapter_dependency_inversion`, `async_event_partitioning`, `parallel_sharding`, `other`.
-2. **Paralel System 1 Refleks Hızı:**
-   - Kullanıcı Adım 2 ve Adım 3 boyunca seçeneklerini incelerken `Triz::DecisionClient` arka planda (`Thread`) karar API'sini çağırır, toplamı `1.0` olan kalibreli olasılık dağılımını ayrıştırır ve `Process.clock_gettime(Process::CLOCK_MONOTONIC)` ile gerçek `latency_ms` süresini kaydeder.
-3. **Fail-Closed Güvenlik ve Oyunlaştırılmış Karne:**
-   - En yüksek olasılıklı seçenek `other` ise veya en yüksek olasılık `0.45` altındaysa sistem `fail_closed: true` döndürür ve kararı insana devreden belirgin bir `FAIL-CLOSED` uyarısı basar.
-   - 1. aday eşleşmesi = `0` ceza (`+30 XP`), 2. güçlü aday eşleşmesi = `1` ceza (`+15 XP`), diğer seçimler = `2` ceza (`+5 XP`); toplam cezaya göre mühendislik rozeti (*Altshuller Başmimarı*, *TRIZ Çelişki Stratejisti*, *Yenilik Çırağı*) atanır.
+Ruby 3.4 standart kütüphanesiyle geliştirilmiş, **Mobil Bildirimler** akışındaki etkileşim–rahatsızlık çelişkisini **Altshuller TRIZ (#19 Periyodik Eylem, #23 Geri Besleme, Zamanda/Koşulda Ayırma)** ve **System 1 Karar Modeli (Jev / OpenRouter)** ile çözen etkileşimli CLI ve 5 koşuluk benchmark uygulaması.
 
 ---
 
-## Kurulum ve Ortam Değişkenleri
+## 1. Vaka Kartı
 
-Uygulama yalnızca **Ruby 3.4 standart kütüphanesini** (`net/http`, `uri`, `json`, `minitest`, `time`) kullanır; harici gem veya Bundler gerektirmez.
+| Alan | Tanım |
+| --- | --- |
+| **Vaka / Problem** | **Vaka 11 — Mobil Bildirimler:** Uygulama bildirimlerinin her olayda anlık push olarak gönderilmesi, özellikle sessiz saatlerde ve kampanya yoğunluğunda kullanıcı yorgunluğunu ve uygulamayı silme riskini hızla büyütüyor; bildirimleri tamamen kapatmak ise kritik olaylarda etkileşimi öldürüyor. |
+| **↑ İyileşen Parametre** | Kullanıcı etkileşimi / açma oranı (`%`) |
+| **↓ Bozulan Parametre** | Rahatsızlık ve uygulamayı silme riski (`%`) |
+| **TRIZ İlkeleri & Ayırma** | **#19 Periyodik Eylem** (rutin ve tanıtım bildirimlerini tekil push yerine günlük özet kuyruğunda toplama) + **#23 Geri Besleme** (kullanıcı yorgunluk skoru ve sessiz saat sinyaline göre düşük öncelikli bildirimleri bastırma) + **Zamanda/Koşulda Ayırma** (kritik güvenlik/teslimat olaylarını anlık kanalda tutup rutinleri zaman dilimine ayırma). |
+| **Jev Karar Noktası (`data/secenekler.yml`)** | **Soru:** *"Bu mobil bildirim olayı için hangi gönderim kararı uygulanmalı?"* |
+| **Kapalı Seçenek Kümesi** | `simdi_gonder` (Şimdi Gönder), `gunluk_ozete_ekle` (Günlük Özete Ekle — #19), `gonderme` (Gönderme / Bastır — #23), `hicbiri` (Hiçbiri — Fail-Closed). |
+| **Fail-Closed Kuralı** | En yüksek olasılıklı seçenek `hicbiri` ise veya en yüksek olasılık `< 0.45` ise `fail_closed: true` döner; bildirim uydurulmaz, insana devredilir. |
 
-> **Güvenlik Kuralı:** API anahtarları hiçbir dosyaya, `.env` içine veya git geçmişine yazılmaz; yalnızca `ENV.fetch("DECISION_API_KEY")` ile okunur.
+---
 
-### Varsayılan Sağlayıcı — OpenRouter (`openrouter/free`)
+## 2. Öncesi / Sonrası Ölçüm Tablosu (5 Koşu Ortalaması)
 
-```bash
-export DECISION_API_KEY="your_openrouter_api_key"
-# İsteğe bağlı (varsayılan değerler):
-export DECISION_PROVIDER="openrouter"
-export DECISION_API_URL="https://openrouter.ai/api/v1/chat/completions"
-export DECISION_MODEL="openrouter/free"
-```
+> **Dürüstlük ve Ölçüm Ayrımı Notu:** Aşağıdaki etkileşim (`%`) ve rahatsızlık (`%`) değerleri `data/olaylar.yml` üzerindeki **5 farklı bildirim akışı koşusunun** (toplam 20 olay) çevrimdışı deterministik **`SahteModel` simülasyonu** ile elde edilen TRIZ öncesi (naif anlık push) vs. TRIZ sonrası (`#19 + #23 + Jev`) ölçüm sonuçlarıdır. Gerçek canlı ağ yanıt sürelerini (`ms`) ölçmek için ortamınızda `DECISION_API_KEY` (veya `JEV_API_KEY`) tanımlayıp `ruby uygulama.rb --benchmark` komutunu çalıştırabilirsiniz.
 
-**Windows PowerShell:**
+| Koşu (`data/olaylar.yml`) | Olay | Öncesi Etkileşim (%) | Sonrası Etkileşim (%) | Öncesi Rahatsızlık (%) | Sonrası Rahatsızlık (%) | Fail-Closed | Karar Süresi (Simülasyon vs. Canlı) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1. Sabah Trafiği | 4 | 51.9% | 65.9% | 16.9% | 3.7% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
+| 2. Kampanya Yoğunluğu | 4 | 30.4% | 57.2% | 36.2% | 3.6% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
+| 3. Sessiz Saat Geçişi | 4 | 28.2% | 64.3% | 56.8% | 2.9% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
+| 4. Yüksek Yorgunluk | 4 | 22.3% | 58.2% | 49.8% | 2.9% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
+| 5. Karma Akış (Fail-Closed Dahil) | 4 | 29.3% | 66.1% | 42.3% | 1.8% | 1 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
+| **5 Koşu Ortalaması** | **20** | **32.4%** | **62.3%** (`+29.9`) | **40.4%** | **3.0%** (`-37.4`) | **1** | **Canlı ölçüm:** `ruby uygulama.rb --benchmark` |
 
+---
+
+## 3. Çalıştırma ve Test Komutları
+
+Yalnızca **Ruby 3.4 standart kütüphanesi** (`net/http`, `uri`, `json`, `yaml`, `minitest`, `stringio`) kullanılır; harici gem yoktur. API anahtarı koda veya git geçmişine yazılmaz, yalnızca `ENV.fetch("DECISION_API_KEY")` (veya `JEV_API_KEY`) ile okunur.
+
+### Ortam Değişkenleri
+
+**OpenRouter (Varsayılan — `openrouter/free`):**
 ```powershell
-$env:DECISION_API_KEY = "your_openrouter_api_key"
+$env:DECISION_API_KEY = "openrouter_anahtariniz"
 ```
 
-### İsteğe Bağlı Sağlayıcı — TypeSafe Jev / MixRoute System 1 API
-
-```bash
-export DECISION_PROVIDER="mixroute"
-export DECISION_API_KEY="your_mixroute_or_typesafe_api_key"
-export DECISION_API_URL="https://api.mixroute.ai/v1/systemone"
-export DECISION_MODEL="jev-latest"
+**TypeSafe Jev / MixRoute System 1 (İsteğe Bağlı):**
+```powershell
+$env:DECISION_PROVIDER = "mixroute"
+$env:DECISION_API_KEY = "mixroute_veya_jev_anahtariniz"
+$env:DECISION_API_URL = "https://api.mixroute.ai/v1/systemone"
+$env:DECISION_MODEL = "jev-latest"
 ```
 
-### Uygulamayı Çalıştırma
+### Komutlar
 
 ```bash
-ruby yenilik.rb
-```
+# 1. Canlı etkileşimli demo (Thread.new ile paralel Jev + canlı ms + oyunlaştırılmış karne)
+ruby uygulama.rb
 
-### Birim Testlerini Çalıştırma (Ağ Bağlantısı Gerektirmez)
+# 2. 5 koşuluk öncesi / sonrası benchmark ölçümü
+ruby uygulama.rb --benchmark
 
-```bash
+# 3. Ağ bağlantısız Minitest birim test paketi (SahteModel + stub HTTP)
 ruby -Ilib:test test/all_tests.rb
 ```
 
 ---
 
-## Araştırma Raporu: Fortune 500 + TypeSafe Jev Kullanım Senaryoları
+## 4. Yapamadıklarım
 
-### Kurumsal Benimsenme ve Şeffaflık
-
-- **Bloomberg (9 Ekim 2026)** ve **The Wall Street Journal (2 Ekim 2026)** haberlerine göre TypeSafe, **Fortune 500 şirketlerinin yaklaşık üçte birinin (~167 şirket)** System 1 karar modeli **Jev**'i kullandığını açıklamıştır; ancak kurumsal gizlilik anlaşmaları nedeniyle müşteri şirket isimleri kamuya açıklanmamaktadır.
-- TypeSafe yatırımcısı **Andreessen Horowitz (a16z)** ise bağımsız olarak **~125 kurumsal entegrasyon** saydığını doğrulamıştır.
-
-### Neden Üretken LLM Yerine TypeSafe Jev (System 1) Seçiliyor?
-
-Üretken LLM'ler (System 2) belirteç-belirteç serbest metin üretmek üzere tasarlanmıştır; bu yüzden sınıflandırma, yönlendirme, önceliklendirme ve politika kontrolü gibi kapalı seçenekli kararlarda yüksek gecikme (saniyeler), yüksek maliyet ve tutarsız çıktı formatı üretirler. **Jev** gibi System 1 karar modelleri ise otoregresif metin üretimi yapmadan tek geçişte **kalibreli olasılık dağılımı** ve **güven skoru** döndürür; böylece düşük güvenli vakalar güvenle insana devredilebilir (fail-closed).
-
-### Doğrulanabilir Gerçek Kurumsal Senaryolar
-
-1. **Büyük Ölçekli Veri Sınıflandırma (MotherDuck Vaka Analizi):**
-   - **Senaryo:** 100.000 haber makalesinin yüksek hacimli otomatik kategorizasyonu.
-   - **Jev (System 1) Performansı:** **40 saniye**, **$0.50** toplam maliyet, **%89 doğruluk**.
-   - **Üretken LLM (System 2) Kıyaslaması:** Aynı veri kümesinde **$37.58** maliyet ve dakikalar süren işlem süresi (~75 kat daha düşük maliyet, sipariş büyüklüğünde hız avantajı).
-   - **Neden Jev?** Milyonlarca satırlık analitik/ETL boru hatlarında serbest metin açıklamasına değil, deterministik şemalı, ucuz ve hızlı kategori etiketine ihtiyaç duyulur.
-
-2. **Yüksek Hacimli Triyaj ve Fail-Closed İnsan Devri (TypeSafe Enterprise Use Cases):**
-   - **Senaryo:** Sigorta hasar dosyaları, faturalar ve kurumsal destek taleplerinin otomatik triyajı ve yönlendirilmesi.
-   - **Jev (System 1) Performansı:** Rutin vakalar milisaniyeler içinde otonom yönlendirilirken güven eşiği altında kalan belirsiz vakalar (`score < 0.60`) insan uzmanlara devredilmiştir. Bu kalibreli eşikleme karar tutarlılığını **%90.8'den %99.2'ye** yükseltmiştir.
-   - **Neden Jev?** Üretken LLM'ler belirsiz durumlarda dahi kendinden emin tonla halüsinasyon üretebilir; kalibreli olasılık skoru ise denetlenebilir fail-closed otomasyon sağlar.
-
-3. **Ajan Korkulukları (Guardrails) ve Eval / LLM-as-a-Judge İkamesi:**
-   - **Senaryo:** Çok adımlı yapay zeka ajanlarında her araç çağrısı veya kullanıcı yanıtı öncesinde politika uyumu, güvenlik denetimi ve kalite değerlendirmesi (eval).
-   - **Jev (System 1) Performansı:** Her ajan adımında **100–250 ms** içinde güvenli/güvensiz kararı üreterek System 2 LLM-as-a-Judge darboğazını ortadan kaldırır.
-   - **Neden Jev?** Çok adımlı bir ajan akışında her adımın önüne 5–8 saniyelik bir yargıç LLM koymak kullanıcı deneyimini kullanılamaz hâle getirir; System 1 karar katmanı milisaniye seviyesinde gerçek zamanlı koruma sağlar.
-
-### Kaynakça
-
-- TypeSafe Use-Case Map: https://docs.typesafe.ai/concepts/use-case-map
-- Introducing System One Models and Jev: https://typesafe.ai/blog/introducing-system-one-models-and-jev
-- Jev Enterprise Use Cases: https://promptql.io/blog/jev-enterprise-use-cases
-- Bloomberg (9 Ekim 2026) ve The Wall Street Journal (2 Ekim 2026) — TypeSafe Fortune 500 benimsenme raporları (~167 şirket açıklaması, müşteri isimleri gizli; Andreessen Horowitz ~125 kurumsal entegrasyon doğrulaması).
+1. **Gerçek APNs / FCM Mobil Cihaz Teslimi:** Mobil işletim sistemi push sunucularına (Apple APNs / Firebase FCM) gerçek bildirim gönderimi yerine `data/olaylar.yml` içindeki 5 farklı zaman/yorgunluk akışı üzerinden deterministik simülasyon yapıldı.
+2. **Ortamda Canlı API Anahtarı Olmadan Gerçek `ms` Tablosu:** Geliştirme ortamında canlı `DECISION_API_KEY` tanımlı olmadığı için yukarıdaki tabloda yalnızca deterministik `SahteModel` simülasyon metrikleri verildi; canlı System 1 gecikmesi (`ms`) anahtar girilerek `ruby uygulama.rb --benchmark` ile ölçülmelidir.
+3. **Kalıcı Kullanıcı Geçmişi / Veritabanı:** Kullanıcı bazlı çok günlük yorgunluk eğrisi bir veritabanında saklanmadı; her olayın yorgunluk skoru ve sessiz saat sinyali YAML akış verisi üzerinden okunarak oturum içinde değerlendirildi.
 
 ---
 
-## Örnek Terminal Karne Çıktısı
-
-```text
-╔══════════════════════════════════════════════════════════════════════════════╗
-║                    TRIZ YENİLİK ALGORİTMASI — TUR KARNESİ                    ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-Problem: Uygulamam çok yavaş, API yanıtları gecikiyor
-
-┌────────────────────┬────────────────────────┬────────────────────────┬─────────┬────────────┬────────┬─────────┐
-│ Adım               │ Senin Seçimin          │ Model (1. Aday)        │ Güven   │ Süre       │ Ceza   │ XP      │
-├────────────────────┼────────────────────────┼────────────────────────┼─────────┼────────────┼────────┼─────────┤
-│ Adım 1 (Problem)   │ Hız / Yanıt Süresi     │ Hız / Yanıt Süresi     │ %85     │ 160.0 ms   │ 0      │ +30 XP  │
-│ Adım 2 (Çelişki)   │ RAM Şişmesi ve Önbell… │ Mimari Karmaşıklık ve… │ %40     │ 164.0 ms   │ 1      │ +15 XP  │
-│ Adım 3 (Çözüm)     │ Paralelleştirme ve Ya… │ Önbellekleme ve Ön-He… │ %80     │ 162.0 ms   │ 1      │ +15 XP  │
-└────────────────────┴────────────────────────┴────────────────────────┴─────────┴────────────┴────────┴─────────┘
-
-Adım Adım Karşılaştırma
-• Adım 1 (Problem): Model %85 Hız / Yanıt Süresi dedi (2. güçlü: %10 Bellek ve Kaynak Verimliliği). Sen Hız / Yanıt Süresi dedin → 0 ceza puanı.
-• Adım 2 (Çelişki): Model %40 Mimari Karmaşıklık ve Hata Ayıklama Zorluğu dedi (2. güçlü: %35 RAM Şişmesi ve Önbellek Veri Bayatlaması). Sen RAM Şişmesi ve Önbellek Veri Bayatlaması dedin → 1 ceza puanı.
-• Adım 3 (Çözüm): Model %80 Önbellekleme ve Ön-Hesaplama dedi (2. güçlü: %15 Paralelleştirme ve Yatay Bölümleme). Sen Paralelleştirme ve Yatay Bölümleme dedin → 1 ceza puanı.
-
-┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ FAIL-CLOSED UYARISI: Sabit seçenek kümesi bu problemi tam karşılamıyor; karar insana devredildi. │
-│   - Adım 2 (Çelişki): en yüksek güven eşik altında kaldı (%40 < %45)                             │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
-
-Altshuller TRIZ Çelişki Matrisi Referansı
-  Önerilen İlke: Önbellekleme ve Ön-Hesaplama (TRIZ İlke 10: Önceden Eylem)
-  Gerekçe      : Mimariyi dağıtık servislere bölmeden, düşük karmaşıklıklı ön-hesaplama ve önbellekleme ile hızlı kazanım sağlar.
-    - Sıcak sorgular için TTL ve LRU sınırlı önbellek katmanı ekleyin.
-    - Ağır rapor veya toplamları yazma anında (materialized view / ön-hesaplama) hazırlayın.
-
-Refleks Hızı Kıyaslaması (System 1 vs. System 2 LLM)
-  System 1 refleks hızı: 162 ms — Generative LLM'e göre ~46x daha hızlı
-  Ortalama adım süresi : 162.0 ms  |  Toplam (3 adım): 486.0 ms  |  Generative LLM referansı: 7.500 ms
-
-──────────────────────────────────────────────────────────────────────────────
-Toplam Ceza Puanı: 2   |   Kazanılan XP: 60 / 90 XP
-Rozet: TRIZ Çelişki Stratejisti — Güçlü mühendislik sezgisi; alternatif ilkeleri de dengeli okuyorsun.
-──────────────────────────────────────────────────────────────────────────────
-```
-
----
-
-## Proje Yapısı
+## Mimari ve Dosya Yapısı
 
 ```text
 .
 ├── .gitignore
-├── .ruby-version
-├── AGENTS.md
-├── CLAUDE.md                   -> AGENTS.md (symlink / Git mode 120000)
+├── .ruby-version                   # 3.4
+├── AGENTS.md                       # Ruby 3.4 & Cookbook mühendislik kuralları
+├── CLAUDE.md -> AGENTS.md          # Git mode 120000 symlink
 ├── README.md
-├── yenilik.rb                  # Ana etkileşimli CLI uygulaması
+├── uygulama.rb                     # Vaka 11 etkileşimli CLI + --benchmark modu
+├── data/
+│   ├── secenekler.yml              # Kapalı 4 seçenek (simdi_gonder, gunluk_ozete_ekle, gonderme, hicbiri)
+│   └── olaylar.yml                 # 5 bildirim akışı koşusu (20 olay, fail-closed dahil)
 ├── lib/
-│   └── triz/
-│       ├── matrix.rb           # Altshuller TRIZ yazılım çelişki matrisi ve hazır senaryolar
-│       ├── decision_client.rb  # OpenRouter & MixRoute System 1 karar API istemcisi
-│       └── scorecard.rb        # ANSI karne, ceza/XP, fail-closed uyarı ve hız analizi
+│   └── bildirim/
+│       ├── tipler.rb               # Data.define değer nesneleri
+│       ├── veri_yukleyici.rb       # YAML.safe_load_file + detect
+│       ├── jev_istemcisi.rb        # Net::HTTP + retry/cause + case/in + CLOCK_MONOTONIC
+│       ├── triz_motoru.rb          # TRIZ #19 + #23 + Zamanda/Koşulda Ayırma simülasyonu
+│       └── karne.rb                # yield(olc), case/when Range, sort_by+with_index(1), sum/tally/minmax_by
 └── test/
-    ├── all_tests.rb            # Tüm test paketini çalıştıran giriş noktası
-    ├── matrix_test.rb          # TRIZ matrisi birim testleri
-    ├── decision_client_test.rb # Stub HTTP istemcili DecisionClient testleri
-    └── scorecard_test.rb       # Ceza/XP, rozet ve hız çarpanı testleri
+    ├── all_tests.rb                # Tüm Minitest testlerini çalıştırır
+    ├── sahte_model.rb              # Ağsız deterministik sahte karar modeli
+    └── bildirim_test.rb            # Fail-closed, retry/cause, ceza, girdi döngüsü ve 5 koşu testleri
 ```
