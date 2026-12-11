@@ -20,16 +20,16 @@ Ruby 3.4 standart kütüphanesiyle geliştirilmiş, **Mobil Bildirimler** akış
 
 ## 2. Öncesi / Sonrası Ölçüm Tablosu (5 Koşu Ortalaması)
 
-> **Dürüstlük ve Ölçüm Ayrımı Notu:** Aşağıdaki etkileşim (`%`) ve rahatsızlık (`%`) değerleri `data/olaylar.yml` üzerindeki **5 farklı bildirim akışı koşusunun** (toplam 20 olay) çevrimdışı deterministik **`SahteModel` simülasyonu** ile elde edilen TRIZ öncesi (naif anlık push) vs. TRIZ sonrası (`#19 + #23 + Jev`) ölçüm sonuçlarıdır. Gerçek canlı ağ yanıt sürelerini (`ms`) ölçmek için ortamınızda `DECISION_API_KEY` (veya `JEV_API_KEY`) tanımlayıp `ruby uygulama.rb --benchmark` komutunu çalıştırabilirsiniz.
+> **Ölçüm ve Simülasyon Ayrımı Notu:** Aşağıdaki tablo, canlı **`ruby uygulama.rb --benchmark`** koşusunun (**Sağlayıcı:** `openrouter`, **Model:** `openrouter/free`, 5 koşu, 20 olay) gerçek ölçüm sonuçlarıdır. Karar seçimleri, fail-closed tetiklemesi (`1/20`) ve karar süreleri (`ms`) doğrudan **canlı OpenRouter API** yanıtlarıyla ölçülmüştür; etkileşim (`%`) ve rahatsızlık (`%`) değerleri ise bu canlı kararların `data/olaylar.yml` üzerindeki TRIZ motoru (`#19 + #23`) simülasyonundan hesaplanmıştır. Ücretsiz yönlendirme havuzu (`openrouter/free`) kullanıldığı için ortalama canlı karar süresi **18244.8 ms** (toplam **364906.0 ms**) olarak gerçekleşmiştir; adanmış System 1 (`/v1/systemone` / `jev-latest`) uç noktasında gecikmenin çok daha düşük olması beklenir.
 
-| Koşu (`data/olaylar.yml`) | Olay | Öncesi Etkileşim (%) | Sonrası Etkileşim (%) | Öncesi Rahatsızlık (%) | Sonrası Rahatsızlık (%) | Fail-Closed | Karar Süresi (Simülasyon vs. Canlı) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 1. Sabah Trafiği | 4 | 51.9% | 65.9% | 16.9% | 3.7% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
-| 2. Kampanya Yoğunluğu | 4 | 30.4% | 57.2% | 36.2% | 3.6% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
-| 3. Sessiz Saat Geçişi | 4 | 28.2% | 64.3% | 56.8% | 2.9% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
-| 4. Yüksek Yorgunluk | 4 | 22.3% | 58.2% | 49.8% | 2.9% | 0 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
-| 5. Karma Akış (Fail-Closed Dahil) | 4 | 29.3% | 66.1% | 42.3% | 1.8% | 1 | Simülasyon: `< 1 ms` *(Canlı API ile ölçülür)* |
-| **5 Koşu Ortalaması** | **20** | **32.4%** | **62.3%** (`+29.9`) | **40.4%** | **3.0%** (`-37.4`) | **1** | **Canlı ölçüm:** `ruby uygulama.rb --benchmark` |
+| Koşu (`data/olaylar.yml`) | Olay | Öncesi Etkileşim (%) | Sonrası Etkileşim (%) | Öncesi Rahatsızlık (%) | Sonrası Rahatsızlık (%) | Ort. Karar Süresi (ms) | Fail-Closed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1. Sabah Trafiği | 4 | 51.9% | 65.9% | 16.9% | 3.7% | 11360.5 | 0 |
+| 2. Kampanya Yoğunluğu | 4 | 30.4% | 57.2% | 36.2% | 3.6% | 13446.0 | 0 |
+| 3. Sessiz Saat Geçişi | 4 | 28.2% | 64.3% | 56.8% | 2.9% | 17066.5 | 0 |
+| 4. Yüksek Yorgunluk | 4 | 22.3% | 58.2% | 49.8% | 2.9% | 35446.0 | 0 |
+| 5. Karma Akış (Fail-Closed Dahil) | 4 | 29.3% | 66.1% | 42.3% | 1.8% | 13905.0 | 1 |
+| **5 Koşu Ortalaması** | **20** | **32.4%** | **62.3%** (`+29.9 puan`) | **40.4%** | **3.0%** (`-37.4 puan`) | **18244.8** *(Toplam: 364906.0 ms)* | **1/20** |
 
 ---
 
@@ -69,8 +69,8 @@ ruby -Ilib:test test/all_tests.rb
 
 ## 4. Yapamadıklarım
 
-1. **Gerçek APNs / FCM Mobil Cihaz Teslimi:** Mobil işletim sistemi push sunucularına (Apple APNs / Firebase FCM) gerçek bildirim gönderimi yerine `data/olaylar.yml` içindeki 5 farklı zaman/yorgunluk akışı üzerinden deterministik simülasyon yapıldı.
-2. **Ortamda Canlı API Anahtarı Olmadan Gerçek `ms` Tablosu:** Geliştirme ortamında canlı `DECISION_API_KEY` tanımlı olmadığı için yukarıdaki tabloda yalnızca deterministik `SahteModel` simülasyon metrikleri verildi; canlı System 1 gecikmesi (`ms`) anahtar girilerek `ruby uygulama.rb --benchmark` ile ölçülmelidir.
+1. **Gerçek APNs / FCM Mobil Cihaz Teslimi:** Mobil işletim sistemi push sunucularına (Apple APNs / Firebase FCM) gerçek bildirim gönderimi yerine `data/olaylar.yml` içindeki 5 farklı zaman/yorgunluk akışı üzerinden etkileşim ve rahatsızlık simülasyonu yapıldı.
+2. **Adanmış System 1 (`jev-latest`) Yerine `openrouter/free` Gecikmesi:** Canlı 5 koşuluk benchmark (`ruby uygulama.rb --benchmark`) ücretsiz OpenRouter yönlendirme havuzu (`openrouter/free`) ile çalıştırıldığı için ortalama karar süresi **18244.8 ms** (toplam **364906.0 ms**) olarak ölçüldü; adanmış bir TypeSafe Jev / MixRoute System 1 (`/v1/systemone`) API anahtarı olmadığı için milisaniye altı/yüz ms bandı canlı doğrulanamadı.
 3. **Kalıcı Kullanıcı Geçmişi / Veritabanı:** Kullanıcı bazlı çok günlük yorgunluk eğrisi bir veritabanında saklanmadı; her olayın yorgunluk skoru ve sessiz saat sinyali YAML akış verisi üzerinden okunarak oturum içinde değerlendirildi.
 
 ---
